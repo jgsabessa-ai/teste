@@ -963,7 +963,7 @@ Config = {
     AutoRecoverLagback=true,
     WalkSpeedEnabled=false, WalkSpeedValue=28,
     AutoTPPriority=true, AutoTPHighestGen=false, AutoTPHighestValue=false, FPSBoost=false, FPSBoostUltra=false, XRay=false, FOV=70, KashiOptimizer=false,
-    BrainrotESP=true, TimerESP=false, SubspaceMineESP=false, PlayerESP=true, BaseOwnerESP=false, TpTrail=true, MinBrainrotESPGen="",
+    BrainrotESP=true, TimerESP=false, SubspaceMineESP=false, PlayerESP=true, BaseOwnerESP=false, TpTrail=true,
     BrainrotAlert=true,
     AutoBuyEnabled=false, AutoBuyRange=17, AutoGrabSpeed=17, AutoBuyKey="K",
     AutoDestroyTurrets=false, AutoUnlockOnSteal=false,
@@ -1017,52 +1017,22 @@ function createBrainrotBillboard(data)
     return bb
 end
 function refreshBrainrotESP()
-    if not brainrotESPEnabled then return end
-    if _G._isTpMoving then return end
-    local cache = SharedState.AllAnimalsCache
-    if not cache or #cache == 0 then return end
-
-    -- Determina o threshold
-    local threshold
-    local raw = Config.MinBrainrotESPGen or ""
-    local manualMin = parseGenInput(raw)
-
-    if manualMin and manualMin > 0 then
-        threshold = manualMin
-    else
-        -- Modo automático original
-        local maxGV = 0
-        for _, d in ipairs(cache) do
-            if d.genValue > maxGV then maxGV = d.genValue end
-        end
-        local hasTop = false
-        for _, d in ipairs(cache) do
-            if d.genValue >= 10000000 then hasTop = true; break end
-        end
-        threshold = hasTop and 10000000 or maxGV * 0.5
-    end
-
-    local seen = {}
-    for _, data in ipairs(cache) do
-        if data.genValue >= threshold then
-            seen[data.uid] = true
-            if not brainrotBillboards[data.uid] then
-                local adornee = findAdorneeGlobal(data)
-                if adornee then
-                    local bb = createBrainrotBillboard(data)
-                    bb.Adornee = adornee
-                    bb.Parent = adornee
-                    brainrotBillboards[data.uid] = { bb = bb }
-                end
+    if not brainrotESPEnabled then return end; if _G._isTpMoving then return end; local cache=SharedState.AllAnimalsCache; if not cache or #cache==0 then return end
+    local maxGV=0; for _,d in ipairs(cache) do if d.genValue>maxGV then maxGV=d.genValue end end
+    local hasTop=false; for _,d in ipairs(cache) do if d.genValue>=10000000 then hasTop=true; break end end
+    local threshold=hasTop and 10000000 or maxGV*0.5
+    local seen={}
+    for _,data in ipairs(cache) do if data.genValue>=threshold then seen[data.uid]=true
+        if not brainrotBillboards[data.uid] then
+            local adornee=findAdorneeGlobal(data)
+            if adornee then local bb=createBrainrotBillboard(data); bb.Adornee=adornee; bb.Parent=adornee
+                brainrotBillboards[data.uid]={bb=bb}
             end
         end
-    end
-    for uid, entry in pairs(brainrotBillboards) do
-        if not seen[uid] then
-            if entry.bb then entry.bb:Destroy() end
-            brainrotBillboards[uid] = nil
-        end
-    end
+    end end
+    for uid,entry in pairs(brainrotBillboards) do if not seen[uid] then
+        if entry.bb then entry.bb:Destroy() end; brainrotBillboards[uid]=nil
+    end end
 end
 function clearBrainrotESP() for _,e in pairs(brainrotBillboards) do if e.bb then e.bb:Destroy() end end; brainrotBillboards={} end
 task.spawn(function()
@@ -1114,22 +1084,6 @@ function parseMinGen(str)
         end
     end
     return num
-end
-
-function parseGenInput(str)
-    if not str or str == "" then return nil end
-    str = str:gsub("%s", ""):upper()
-    local num, suffix = str:match("^([%d%.]+)([MB])$")
-    if not num then
-        local n = tonumber(str)
-        if n and n > 0 then return n end
-        return nil
-    end
-    local n = tonumber(num)
-    if not n then return nil end
-    if suffix == "M" then return n * 1e6 end
-    if suffix == "B" then return n * 1e9 end
-    return nil
 end
 
 function canUseFiles() return typeof(readfile)=="function" and typeof(writefile)=="function" and typeof(isfile)=="function" end
@@ -1392,7 +1346,6 @@ function initToggles()
 end
 
 loadConfig()
-brainrotESPEnabled=Config.BrainrotESP
 -- Nearest = préférence de session seulement : repasse en Priority à chaque nouveau serveur
 if Config.StealNearest or Config.StealMode == "Nearest" then
     Config.StealNearest = false
@@ -5919,115 +5872,9 @@ function equipCarpet()
     return nil
 end
 
-do
-    local _USEITEM_HASH = "068a62948a73ec6c61f9f22ada765e9fc2add9b70cb9e2da5732837444a3f862"
-    local cache = getgenv().__SXE_RemoteCache or {}
-    getgenv().__SXE_RemoteCache = cache
-    local function isRemote(v)
-        return typeof(v) == "Instance" and (v:IsA("RemoteEvent") or v:IsA("RemoteFunction") or v:IsA("UnreliableRemoteEvent"))
-    end
-    local function remember(name, inst)
-        if not isRemote(inst) then return end
-        if type(name) ~= "string" then return end
-        if name:match("^RE/") or name:match("^RF/") then return end
-        cache[name] = inst
-        if name == "UseItem" then
-            _G.__tpUseItemRemote = inst
-        end
-    end
-    local function lookupInFolder(name)
-        local folder = ReplicatedStorage:FindFirstChild("Packages") and ReplicatedStorage.Packages:FindFirstChild("Net")
-        if not folder then return nil end
-        local hash = _USEITEM_HASH
-        for _, d in ipairs(folder:GetDescendants()) do
-            if isRemote(d) then
-                local dn = tostring(d.Name or "")
-                if dn == name or (hash and dn == hash) then
-                    _G.__tpUseItemRemote = d
-                    return d
-                end
-            end
-        end
-        if hash then
-            local hit = folder:FindFirstChild(hash, true)
-            if isRemote(hit) then _G.__tpUseItemRemote = hit; return hit end
-        end
-        local hit2 = folder:FindFirstChild(name, true)
-        if isRemote(hit2) then _G.__tpUseItemRemote = hit2; return hit2 end
-        return nil
-    end
-    function _G.getRemote(method, name)
-        name = tostring(name)
-        local hit = cache[name]
-        if hit and hit.Parent then return hit end
-        if name == "UseItem" and _G.__tpUseItemRemote and _G.__tpUseItemRemote.Parent then
-            return _G.__tpUseItemRemote
-        end
-        hit = lookupInFolder(name)
-        if hit then remember(name, hit); return hit end
-        return nil
-    end
-    function _G.waitRemote(name, timeout)
-        local hit = _G.getRemote(nil, name)
-        if hit then return hit end
-        local lim = tonumber(timeout) or 0
-        if lim <= 0 then return nil end
-        local t0 = os.clock()
-        while os.clock() - t0 < lim do
-            hit = _G.getRemote(nil, name)
-            if hit then return hit end
-            RunService.Heartbeat:Wait()
-        end
-        return _G.getRemote(nil, name)
-    end
-    -- Hook no modulo REAL (require), NAO no _G.Net customizado
-    pcall(function()
-        local pkgs = ReplicatedStorage:FindFirstChild("Packages")
-        local m = pkgs and pkgs:FindFirstChild("Net") and pkgs.Net:FindFirstChildWhichIsA("ModuleScript", true)
-        if not m then return end
-        local mod = require(m)
-        if type(mod) ~= "table" or mod.__SXE_HOOKED then return end
-        local re = rawget(mod, "RemoteEvent")
-        if type(re) ~= "function" then return end
-        local old
-        old = hookfunction(re, function(self, n, ...)
-            local r = old(self, n, ...)
-            if type(n) == "string" and isRemote(r) then
-                pcall(remember, n, r)
-            end
-            return r
-        end)
-        mod.__SXE_HOOKED = true
-    end)
-    -- Hook no _G.Net customizado tambem
-    pcall(function()
-        if type(_G.Net) ~= "table" or _G.Net.__SXE_HOOKED2 then return end
-        local re = rawget(_G.Net, "RemoteEvent")
-        if type(re) ~= "function" then return end
-        local old
-        old = hookfunction(re, function(self, n, ...)
-            local r = old(self, n, ...)
-            if type(n) == "string" and isRemote(r) then
-                pcall(remember, n, r)
-            end
-            return r
-        end)
-        _G.Net.__SXE_HOOKED2 = true
-    end)
-    -- Background loop
-    task.spawn(function()
-        local t0 = os.clock()
-        while os.clock() - t0 < 10 do
-            if _G.__tpUseItemRemote and _G.__tpUseItemRemote.Parent then break end
-            _G.getRemote(nil, "UseItem")
-            task.wait(0.2)
-        end
-    end)
-end
-_G.resolveUseItem = function() return _G.getRemote and _G.getRemote(nil, "UseItem") end
-_G.waitUseItem = function(t) return _G.waitRemote and _G.waitRemote("UseItem", t or 0.5) end
-
 function fireGrapple()
+    if not NetModule then loadNet() end
+    if not NetModule then return end
     local char = LP.Character
     if not char then return end
     if not char:FindFirstChild("Grapple Hook") then
@@ -6037,10 +5884,7 @@ function fireGrapple()
         if tool and hum then pcall(function() hum:EquipTool(tool) end) end
     end
     if not char:FindFirstChild("Grapple Hook") then return end
-    local rem = _G.waitRemote and _G.waitRemote("UseItem", 1)
-    if rem then
-        pcall(function() rem:FireServer(2) end)
-    end
+    pcall(function() NetModule:RemoteEvent("UseItem"):FireServer(2) end)
 end
 
 function carpetEngage()
@@ -12648,13 +12492,6 @@ end, "s")
 
         makeMainToggle(mainBody,"Player ESP",playerESPEnabled,function(on) playerESPEnabled=on; Config.PlayerESP=on; saveConfig(); if on then task.spawn(function() for _,pl in ipairs(Players:GetPlayers()) do if pl~=LocalPlayer then pcall(createOrRefreshPlayerESP,pl) end end end) else clearPlayerESP() end end)
         makeMainToggle(mainBody,"Brainrot ESP",brainrotESPEnabled,function(on) brainrotESPEnabled=on; Config.BrainrotESP=on; saveConfig(); if on then task.spawn(function() pcall(_G.refreshBrainrotESP) end) else _G.clearBrainrotESP() end end)
-        makeMainTextBox(mainBody, "Min Gen Brainrot ESP", Config.MinBrainrotESPGen or "", "ex: 10M ou 1.5B", function(v)
-        Config.MinBrainrotESPGen = v
-        saveConfig()
-        if brainrotESPEnabled then
-            pcall(refreshBrainrotESP)
-        end
-        end)
         makeMainToggle(mainBody,"TP Trail",Config.TpTrail ~= false,function(on) Config.TpTrail=on; saveConfig() end) -- ligne de trajet affichée pendant le TP
         makeSyncMainToggle(mainBody,"Timer ESP","Timer ESP",function(on)
             timerESPEnabled=on
@@ -13614,6 +13451,8 @@ do
     end
 
     local function fireGrapple()
+        if not NetModule then loadNet() end
+        if not NetModule then return end
         local char = LP.Character
         if not char then return end
         if not char:FindFirstChild("Grapple Hook") then
@@ -13623,10 +13462,7 @@ do
             if tool and hum then pcall(function() hum:EquipTool(tool) end) end
         end
         if not char:FindFirstChild("Grapple Hook") then return end
-        local rem = _G.waitRemote and _G.waitRemote("UseItem", 1)
-        if rem then
-            pcall(function() rem:FireServer(2) end)
-        end
+        pcall(function() NetModule:RemoteEvent("UseItem"):FireServer(2) end)
     end
     _G.MynxxFireGrapple = fireGrapple
 
@@ -13689,9 +13525,8 @@ do
             if g then pcall(function() hum:EquipTool(g) end) end
         end
         task.wait(0.08)
-        if LP.Character and LP.Character:FindFirstChild("Grapple Hook") then
-            local rem = _G.waitRemote and _G.waitRemote("UseItem", 1)
-            if rem then pcall(function() rem:FireServer(2) end) end
+        if NetModule and LP.Character and LP.Character:FindFirstChild("Grapple Hook") then
+            pcall(function() NetModule:RemoteEvent("UseItem"):FireServer(2) end)
         end
         task.wait(0.15)
         local h = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid")
@@ -15356,6 +15191,64 @@ end
         local petName = pet.name
 
     -- ===== 2) SIMULAR O CLICK DO GRAPPLE (CRUCIAL) =====
+    local function simulateGrappleClick()
+        -- Tenta encontrar o Grapple Hook no inventário ou no personagem
+        local grappleTool = nil
+        for _, name in ipairs(GRAPPLE_NAMES) do
+            local tool = findTool(name)
+            if tool then grappleTool = tool; break end
+        end
+
+        if not grappleTool then
+            warn("[TP] Grapple Hook não encontrado!")
+            return false
+        end
+
+        -- Equipa a ferramenta
+        if grappleTool.Parent ~= char then
+            pcall(function() hum:EquipTool(grappleTool) end)
+            task.wait(0.3)
+        end
+
+        -- Verifica se equipou
+        if grappleTool.Parent ~= char then
+            warn("[TP] Falha ao equipar Grapple Hook!")
+            return false
+        end
+
+        -- 1) Tenta ativar diretamente (simula clique)
+        pcall(function() grappleTool:Activate() end)
+
+        -- 2) Chama o RemoteEvent (UseItem com ID 2 = Grapple)
+        if NetModule then
+            pcall(function() NetModule:RemoteEvent("UseItem"):FireServer(2) end)
+        end
+
+        -- 3) Tenta disparar o clique nos botões da GUI (caso exista)
+        local playerGui = LP:FindFirstChildOfClass("PlayerGui")
+        if playerGui then
+            for _, gui in ipairs(playerGui:GetDescendants()) do
+                if gui:IsA("TextButton") and gui.Name:find("Grapple") then
+                    pcall(firesignal, gui.MouseButton1Click)
+                    pcall(firesignal, gui.MouseButton1Down)
+                    pcall(firesignal, gui.Activated)
+                end
+            end
+        end
+
+        -- Verifica se o Grapple foi realmente ativado (ex: atributo ou efeito visual)
+        -- Se não tiver um indicador, apenas confia que funcionou.
+        return true
+    end
+
+    -- Executa a simulação do clique
+    local grappleSuccess = simulateGrappleClick()
+    if not grappleSuccess then
+        -- Fallback: tenta novamente com um delay maior
+        warn("[TP] Tentando novamente simular o Grapple...")
+
+        simulateGrappleClick()
+    end
 
 
         local _diedDuringTP = false
